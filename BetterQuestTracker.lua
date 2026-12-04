@@ -377,6 +377,13 @@ local function ToggleWaypoint(questID)
     C_SuperTrack.SetSuperTrackedQuestID(tracked and 0 or questID)
 end
 
+-- Not QuestMapFrame_OpenToQuestDetails: called from addon code it taints the world
+-- map's focused quest, and closing the map in combat then trips ADDON_ACTION_BLOCKED
+-- on the quest pins. The popup leaves the map alone; its Show Map button is secure.
+local function ShowQuestDetails(questID)
+    QuestLogPopupDetailFrame:ShowQuest(questID)
+end
+
 local function ShareQuest(questID)
     C_QuestLog.SetSelectedQuest(questID)
     QuestLogPushQuest()
@@ -387,7 +394,7 @@ local function ShowQuestMenu(owner, questID)
         root:CreateTitle(C_QuestLog.GetTitleForQuestID(questID) or "?")
         local tracked = C_SuperTrack.GetSuperTrackedQuestID() == questID
         root:CreateButton(tracked and TEXT.removeWaypoint or TEXT.setWaypoint, function() ToggleWaypoint(questID) end)
-        root:CreateButton(TEXT.openQuestLog, function() QuestMapFrame_OpenToQuestDetails(questID) end)
+        root:CreateButton(TEXT.openQuestLog, function() ShowQuestDetails(questID) end)
         local share = root:CreateButton(TEXT.share, function() ShareQuest(questID) end)
         share:SetEnabled(IsInGroup() and C_QuestLog.IsPushableQuest(questID))
         root:CreateButton(TEXT.stopTracking, function() C_QuestLog.RemoveQuestWatch(questID) end)
@@ -510,7 +517,7 @@ local function GetLine(i)
                 C_QuestLog.RemoveQuestWatch(self.questID)
             end
         elseif IsControlKeyDown() then
-            QuestMapFrame_OpenToQuestDetails(self.questID)
+            ShowQuestDetails(self.questID)
         else
             ToggleWaypoint(self.questID)
         end

@@ -15,7 +15,7 @@
     "GameTooltip_Hide",
     "CooldownFrame_Set",
     "GetQuestDifficultyColor",
-    "QuestMapFrame_OpenToQuestDetails",
+    "QuestLogPopupDetailFrame",
     "ObjectiveTrackerFrame",
     "DurabilityFrame",
     "QuestMapQuestOptions_AbandonQuest",
