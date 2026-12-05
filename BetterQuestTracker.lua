@@ -377,11 +377,46 @@ local function ToggleWaypoint(questID)
     C_SuperTrack.SetSuperTrackedQuestID(tracked and 0 or questID)
 end
 
--- Not QuestMapFrame_OpenToQuestDetails: called from addon code it taints the world
--- map's focused quest, and closing the map in combat then trips ADDON_ACTION_BLOCKED
--- on the quest pins. The popup leaves the map alone; its Show Map button is secure.
+-- Blizzard's quest details popup, shown without the UI panel manager. Both
+-- QuestMapFrame_OpenToQuestDetails and the popup's own ShowQuest go through
+-- ShowUIPanel, which from addon code taints the panel manager's slots: opening
+-- the world map later, even with its keybind, then refreshes the map pins
+-- tainted and trips ADDON_ACTION_BLOCKED in combat. So the popup is filled,
+-- placed and shown here, where ShowUIPanel would put it, and closes through its
+-- close button (HideUIPanel just hides a frame it doesn't hold) or Escape (the
+-- proxy below). Its Show Map button would open the map with our questID, which
+-- is tainted, so it stays hidden while we show the popup; L opens the map securely.
+local detailsCloser -- shown with our popup; UISpecialFrames hides it on Escape
+
+local function SetupDetailsPopup(popup)
+    detailsCloser = CreateFrame("Frame", "BetterQuestTrackerDetailsCloser", UIParent)
+    detailsCloser:Hide()
+    -- Hidden by Escape or along with the popup: either way the popup is closing.
+    detailsCloser:SetScript("OnHide", function()
+        popup.ShowMapButton:Show()
+        popup:Hide()
+    end)
+    tinsert(UISpecialFrames, detailsCloser:GetName())
+    popup:HookScript("OnHide", function() detailsCloser:Hide() end)
+end
+
 local function ShowQuestDetails(questID)
-    QuestLogPopupDetailFrame:ShowQuest(questID)
+    local popup = QuestLogPopupDetailFrame
+    if popup:IsShown() and popup.questID == questID then
+        popup:Hide()
+        return
+    end
+    if not detailsCloser then SetupDetailsPopup(popup) end
+    popup.questID = questID
+    C_QuestLog.SetSelectedQuest(questID)
+    QuestMapFrame_UpdateQuestDetailsButtons()
+    popup.ShowMapButton:Hide()
+    popup:Update(true)
+    popup:ClearAllPoints()
+    popup:SetPoint("TOPLEFT", UIParent, "TOPLEFT",
+        UIParent:GetAttribute("LEFT_OFFSET") or 16, UIParent:GetAttribute("TOP_OFFSET") or -116)
+    popup:Show()
+    detailsCloser:Show()
 end
 
 local function ShareQuest(questID)

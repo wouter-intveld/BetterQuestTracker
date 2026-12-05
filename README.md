@@ -57,7 +57,7 @@ On a quest:
 | ------------ | -------------------------------------------------------- |
 | Left         | Set or remove the waypoint arrow                         |
 | Shift + left | Remove from the tracker, or link it while typing in chat |
-| Ctrl + left  | Open the quest in the quest log                          |
+| Ctrl + left  | Open the quest details                                   |
 | Right        | Quest options: waypoint, share, remove, abandon          |
 | Middle       | Collapse or expand the quest's objectives                |
 
