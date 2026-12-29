@@ -118,6 +118,10 @@ local TEXT = {
     noQuestsZone = "No quests for this zone",
     noQuests = "No quests",
     timeLeft = L("TIME_REMAINING", "Time Remaining:"),
+    offered = L("QUEST_WATCH_POPUP_QUEST_DISCOVERED", "Quest Discovered!"),
+    offeredClick = L("QUEST_WATCH_POPUP_CLICK_TO_VIEW", "Click to view quest"),
+    completed = L("QUEST_WATCH_POPUP_QUEST_COMPLETE", "Quest Complete!"),
+    completedClick = L("QUEST_WATCH_POPUP_CLICK_TO_COMPLETE", "Click to complete quest"),
 }
 -- Mouse hints name the same actions as the context menus, in the menus' words.
 TEXT.questLeft = ("Left-click: %s / %s"):format(TEXT.setWaypoint, TEXT.removeWaypoint)
@@ -478,6 +482,15 @@ local function OnRecipeClick(line, button)
     end
 end
 
+-- What a click on Blizzard's popup does, minus its tracker's own bookkeeping: calling
+-- that from here would taint it.
+local function OpenPopUp(questID, popUpType)
+    if popUpType == "OFFER" then ShowQuestOffer(questID) else ShowQuestComplete(questID) end
+    -- The language server's stub omits the argument.
+    local remove = RemoveAutoQuestPopUp --[[@as fun(questID: number)]]
+    remove(questID)
+end
+
 local lines = {}
 local hoveredLine -- the line under the cursor; a redraw can give it another quest
 
@@ -487,7 +500,7 @@ local function ShowLineTooltip(line)
         return
     end
     local questID = line.questID
-    if not questID then
+    if not questID or line.popUpType then
         GameTooltip:Hide()
         return
     end
@@ -547,6 +560,10 @@ local function GetLine(i)
         GameTooltip_Hide()
     end)
     line:SetScript("OnClick", function(self, button)
+        if self.popUpType then
+            if button == "LeftButton" then OpenPopUp(self.questID, self.popUpType) end
+            return
+        end
         if button == "MiddleButton" then
             if self.zone then
                 db.collapsedZones[self.zone] = not db.collapsedZones[self.zone] or nil
@@ -999,13 +1016,14 @@ local BULLET_WIDTH = 8
 local INDENT = 10 -- objectives and reagents, under their quest or recipe
 
 -- Lays out the next line and returns it with its identity fields cleared; the
--- caller tags it with a questID, logIndex, zone or recipeID as needed. With a
+-- caller tags it with a questID, logIndex, zone, recipeID or popUpType as needed. With a
 -- bullet colour, "- " gets its own column so wrapped text lines up under itself.
 local function AddLine(text, indent, bulletColor)
     layout.n = layout.n + 1
     local line = GetLine(layout.n)
     local width = layout.width - indent
     line.questID, line.logIndex, line.zone, line.recipeID, line.recipeName = nil, nil, nil, nil, nil
+    line.popUpType = nil
     if line.lastText ~= text or line.lastBullet ~= bulletColor or line.lastWidth ~= width then
         line.lastText, line.lastBullet, line.lastWidth = text, bulletColor, width
         local inset = bulletColor and BULLET_WIDTH or 0
@@ -1117,6 +1135,27 @@ local function RenderQuest(q, trackedID)
     layout.y = layout.y - 4
 end
 
+-- Quests offered by an item or area, and quests to hand in from anywhere. Blizzard
+-- shows these only as popups in the tracker we hide, so they come first, unfiltered.
+local function RenderPopUps()
+    for i = 1, GetNumAutoQuestPopUps() do
+        local questID, popUpType = GetAutoQuestPopUp(i)
+        local offer = popUpType == "OFFER"
+        -- Out of date once the offered quest is in the log, or the completed one left it.
+        if offer == (C_QuestLog.GetLogIndexForQuestID(questID) == nil) then
+            local function AddPopUpLine(text, indent)
+                local line = AddLine(text .. "|r", indent)
+                line.questID, line.popUpType = questID, popUpType
+            end
+            AddPopUpLine(offer and COLOR.quest .. TEXT.offered or COLOR.done .. TEXT.completed, 0)
+            local name = C_QuestLog.GetTitleForQuestID(questID)
+            if name then AddPopUpLine(COLOR.objective .. name, INDENT) end
+            AddPopUpLine(COLOR.muted .. (offer and TEXT.offeredClick or TEXT.completedClick), INDENT)
+            layout.y = layout.y - 4
+        end
+    end
+end
+
 local function RenderQuests(quests)
     if #quests == 0 then
         AddLine(COLOR.muted .. (db.zoneFilter and TEXT.noQuestsZone or TEXT.noQuests) .. "|r", 0)
@@ -1208,6 +1247,7 @@ function Render(reason)
     recipesTracked = #recipes
     if not db.collapsed then
         ReadQuestTimers()
+        RenderPopUps()
         RenderQuests(quests)
         RenderRecipes(recipes)
     end
@@ -1812,6 +1852,18 @@ end
 EVENTS.SUPER_TRACKING_CHANGED = RequestRender
 EVENTS.TRACKED_RECIPE_UPDATE = RequestRender
 
+-- A new popup expands a collapsed tracker, like Blizzard's. One you can't see right
+-- now is announced in chat instead.
+local function OnPopUpAdded(questID, popUpType)
+    if db.collapsed then db.collapsed, db.instanceCollapsed = false, false end
+    if db.hidden or db.visibility == "mouseover" then
+        Notify(("%s %s - %s"):format(popUpType == "OFFER" and TEXT.offered or TEXT.completed,
+            C_QuestLog.GetTitleForQuestID(questID) or "",
+            db.hidden and "/bqt toggle shows the tracker to open it" or "hover the tracker to open it"))
+    end
+    RequestRender("quest popup")
+end
+
 local function Init()
     BetterQuestTrackerDB = BetterQuestTrackerDB or {}
     db = BetterQuestTrackerDB
@@ -1824,6 +1876,8 @@ local function Init()
         if char[k] == nil then char[k] = CopyTable(v) end
     end
     for event in pairs(EVENTS) do frame:RegisterEvent(event) end
+    hooksecurefunc("AddAutoQuestPopUp", OnPopUpAdded)
+    hooksecurefunc("RemoveAutoQuestPopUp", function() RequestRender("quest popup") end)
     frame:SetScript("OnEvent", function(_, event, ...) EVENTS[event](event, ...) end)
     RegisterSettings()
     ApplyLayout()
