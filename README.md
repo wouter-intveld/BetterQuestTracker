@@ -14,8 +14,8 @@ restart the game. A `/reload` does not pick up changes to the `.toc` file.
 - Shows your quests grouped under the zone headers from your quest log. Click
   the filter icon in the header to show only quests for your current zone, and
   again to show all. The icon is grey while all quests show, the default.
-- Sorts quests by distance, nearest first. The tracker checks every 2 seconds
-  and only redraws when the order changes. Optionally, quests that are ready
+- Sorts quests by distance, nearest first. The tracker checks every 2 seconds,
+  except while the mouse is over it, and only redraws when the order changes. Optionally, quests that are ready
   to turn in move to the bottom of their zone (off by default).
 - Follows the checkboxes in the quest log. Uncheck a quest there and it leaves
   the tracker.

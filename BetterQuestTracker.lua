@@ -479,6 +479,51 @@ local function OnRecipeClick(line, button)
 end
 
 local lines = {}
+local hoveredLine -- the line under the cursor; a redraw can give it another quest
+
+local function ShowLineTooltip(line)
+    if line.recipeID then
+        ShowRecipeTooltip(line)
+        return
+    end
+    local questID = line.questID
+    if not questID then
+        GameTooltip:Hide()
+        return
+    end
+    GameTooltip:SetOwner(line, "ANCHOR_NONE")
+    GameTooltip:SetPoint("TOPRIGHT", line, "TOPLEFT", -34, 0)
+    GameTooltip:AddLine(C_QuestLog.GetTitleForQuestID(questID) or "?")
+    local logIndex = C_QuestLog.GetLogIndexForQuestID(questID)
+    if logIndex then
+        local _, objectiveText = GetQuestLogQuestText(logIndex)
+        if objectiveText and objectiveText ~= "" then
+            GameTooltip:AddLine(objectiveText, 1, 1, 1, true)
+        end
+    end
+    GameTooltip:AddLine(" ")
+    if C_QuestLog.IsComplete(questID) then
+        AddDone(TEXT.ready)
+    else
+        for _, obj in ipairs(C_QuestLog.GetQuestObjectives(questID) or {}) do
+            if obj.text and obj.text ~= "" then
+                if obj.finished then
+                    AddDone(CHECK_ICON .. " " .. obj.text)
+                else
+                    GameTooltip:AddLine("- " .. obj.text, 1, 1, 1)
+                end
+            end
+        end
+    end
+    AddPartyProgress(questID)
+    GameTooltip:AddLine(" ")
+    AddHint(TEXT.questLeft)
+    AddHint(TEXT.questShift)
+    AddHint(TEXT.questCtrl)
+    AddHint(TEXT.questRight)
+    AddHint(TEXT.questMiddle)
+    GameTooltip:Show()
+end
 
 local function GetLine(i)
     local line = lines[i]
@@ -494,46 +539,13 @@ local function GetLine(i)
     line.text:SetWordWrap(true)
     line:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp")
     line:SetScript("OnEnter", function(self)
-        if self.recipeID then
-            ShowRecipeTooltip(self)
-            return
-        end
-        local questID = self.questID
-        if not questID then return end
-        GameTooltip:SetOwner(self, "ANCHOR_NONE")
-        GameTooltip:SetPoint("TOPRIGHT", self, "TOPLEFT", -34, 0)
-        GameTooltip:AddLine(C_QuestLog.GetTitleForQuestID(questID) or "?")
-        local logIndex = C_QuestLog.GetLogIndexForQuestID(questID)
-        if logIndex then
-            local _, objectiveText = GetQuestLogQuestText(logIndex)
-            if objectiveText and objectiveText ~= "" then
-                GameTooltip:AddLine(objectiveText, 1, 1, 1, true)
-            end
-        end
-        GameTooltip:AddLine(" ")
-        if C_QuestLog.IsComplete(questID) then
-            AddDone(TEXT.ready)
-        else
-            for _, obj in ipairs(C_QuestLog.GetQuestObjectives(questID) or {}) do
-                if obj.text and obj.text ~= "" then
-                    if obj.finished then
-                        AddDone(CHECK_ICON .. " " .. obj.text)
-                    else
-                        GameTooltip:AddLine("- " .. obj.text, 1, 1, 1)
-                    end
-                end
-            end
-        end
-        AddPartyProgress(questID)
-        GameTooltip:AddLine(" ")
-        AddHint(TEXT.questLeft)
-        AddHint(TEXT.questShift)
-        AddHint(TEXT.questCtrl)
-        AddHint(TEXT.questRight)
-        AddHint(TEXT.questMiddle)
-        GameTooltip:Show()
+        hoveredLine = self
+        ShowLineTooltip(self)
     end)
-    line:SetScript("OnLeave", GameTooltip_Hide)
+    line:SetScript("OnLeave", function()
+        hoveredLine = nil
+        GameTooltip_Hide()
+    end)
     line:SetScript("OnClick", function(self, button)
         if button == "MiddleButton" then
             if self.zone then
@@ -1183,6 +1195,9 @@ function Render(reason)
     end
     for i = layout.n + 1, #lines do lines[i]:Hide() end
     FitFrame()
+    if hoveredLine and GameTooltip:IsShown() and GameTooltip:IsOwned(hoveredLine) then
+        ShowLineTooltip(hoveredLine)
+    end
     UpdateItemButtons()
     UpdateTimerTicker()
     UpdateSortTicker()
@@ -1248,7 +1263,8 @@ local function ZoneNamesChanged()
 end
 
 local function OnSortTick()
-    if not frame:IsVisible() then return end
+    -- Under the cursor the list holds still, so a click lands on the quest it was aimed at.
+    if not frame:IsVisible() or frame:IsMouseOver() then return end
     if ShownOrderIsStale() then RequestRender("distance sort") end
 end
 
