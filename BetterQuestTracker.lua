@@ -1030,44 +1030,20 @@ local function UpdateTimerTicker()
     end
 end
 
--- Same rule as Blizzard's tracker: a running timer on a quest that isn't complete yet.
--- Classic clients leave GetTimeAllowed empty and report running timers through
--- GetQuestTimers, one seconds-left value per timer, matched to a log index: read
--- once per redraw. A quest that reported no timer is remembered, since a timer
--- only ever starts at accept, so the probe below doesn't repeat every redraw.
-local timerByIndex = {} -- log index -> seconds left, as of this redraw
-local noTimer = {}      -- questID -> true: probed, none running
+-- The running timers, from the call Blizzard's own quest timer frame uses on this
+-- client. That frame is part of the tracker we hide, so ours is the only countdown.
+local secondsLeft = {} -- questID -> seconds left, as of this redraw
 
 local function ReadQuestTimers()
-    wipe(timerByIndex)
-    if not GetQuestTimers then return end
-    local timers = { GetQuestTimers() }
-    for i, seconds in ipairs(timers) do
-        local logIndex = GetQuestIndexForTimer(i)
-        if logIndex and seconds > 0 then timerByIndex[logIndex] = seconds end
+    wipe(secondsLeft)
+    for _, timer in ipairs(C_QuestLog.GetQuestTimers()) do
+        secondsLeft[timer.questID] = timer.questTimer
     end
 end
 
-local function SecondsLeft(questID, logIndex)
-    local total, elapsed = C_QuestLog.GetTimeAllowed(questID)
-    if total and elapsed and elapsed < total then return total - elapsed end
-    if not logIndex then return end
-    if timerByIndex[logIndex] then return timerByIndex[logIndex] end
-    if noTimer[questID] then return end
-    -- What the quest log's own "Time Remaining" reads; it needs the entry selected.
-    if GetQuestLogTimeLeft and SelectQuestLogEntry then
-        local selected = GetQuestLogSelection and GetQuestLogSelection()
-        SelectQuestLogEntry(logIndex)
-        local seconds = GetQuestLogTimeLeft()
-        if selected then SelectQuestLogEntry(selected) end
-        if seconds and seconds > 0 then return seconds end
-    end
-    noTimer[questID] = true
-end
-
-local function AddTimer(questID, logIndex)
-    local left = SecondsLeft(questID, logIndex)
-    if not left then return end
+local function AddTimer(questID)
+    local left = secondsLeft[questID]
+    if not left or left <= 0 then return end
     local expires = GetTime() + left
     local line = AddLine(TimerText(expires), INDENT, COLOR.objective)
     line.questID = questID
@@ -1086,7 +1062,7 @@ local function RenderQuest(q, trackedID)
     titleLines[#titleLines + 1] = line
     -- The timer stays visible on a collapsed quest: it is what you can't afford to miss.
     -- Delivery quests are complete from the start yet still run out, so the timer shows either way.
-    AddTimer(q.questID, q.bqtLogIndex)
+    AddTimer(q.questID)
     if not questCollapsed then
         if complete then
             AddLine(COLOR.done .. TEXT.ready .. "|r", INDENT, COLOR.done).questID = q.questID
@@ -1679,7 +1655,6 @@ end
 function EVENTS.QUEST_REMOVED(event, questID)
     char.collapsedQuests[questID] = nil
     char.autoUntracked[questID] = nil
-    noTimer[questID] = nil
     RequestRender(event)
 end
 
@@ -1746,7 +1721,6 @@ end
 function EVENTS.QUEST_ACCEPTED(event, arg1, arg2)
     -- Older clients pass (logIndex, questID), Retail passes (questID).
     local questID = arg2 or arg1
-    noTimer[questID] = nil
     if db.skipHighLevel then
         -- Blizzard auto-watches after this event, so untrack slightly later.
         C_Timer.After(0.5, function() UntrackIfTooHigh(questID) end)
