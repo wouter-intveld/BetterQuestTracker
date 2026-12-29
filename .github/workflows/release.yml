@@ -19,4 +19,21 @@ jobs:
         with:
           fetch-depth: 0
 
+      # WoW runs Lua 5.1. The second check lists every global the addon writes: an
+      # extra name is a missing `local` or a dropped forward declaration.
+      - name: Check Lua
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.1
+          luac5.1 -p BetterQuestTracker.lua
+          luac5.1 -l -p BetterQuestTracker.lua | awk '$3 == "SETGLOBAL" { print $NF }' | LC_ALL=C sort -u > "$RUNNER_TEMP/globals"
+          diff - "$RUNNER_TEMP/globals" <<'EOF'
+          BINDING_HEADER_BETTERQUESTTRACKER
+          BINDING_NAME_BETTERQUESTTRACKER_TOGGLE
+          BetterQuestTrackerCharDB
+          BetterQuestTrackerDB
+          BetterQuestTracker_Toggle
+          SLASH_BETTERQUESTTRACKER1
+          EOF
+
       - uses: BigWigsMods/packager@v2
