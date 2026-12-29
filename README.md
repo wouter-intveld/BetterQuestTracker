@@ -30,8 +30,10 @@ restart the game. A `/reload` does not pick up changes to the `.toc` file.
   or Key Bindings > AddOns) or `/bqt toggle` shows and hides it, and it can
   collapse by itself inside dungeons, raids and battlegrounds.
 - Optionally accepts quests as soon as the quest giver offers them, and turns
-  in finished ones, always or only while you hold Shift, Alt or Ctrl. Turn-in
-  stops when you have to pick a reward or pay gold. Both are off by default.
+  in finished ones, always or only while you hold Shift, Alt or Ctrl. When set
+  to always, hold Shift to pause both, for example to reach a quest giver's
+  other options. Turn-in stops when you have to pick a reward or pay gold, and
+  repeatable quests are left to you. Both are off by default.
 - Shows the time remaining under timed quests, counting down every second.
   The timer stays visible when you collapse the quest's objectives.
 - Adds a button left of each quest that has a usable quest item. The button

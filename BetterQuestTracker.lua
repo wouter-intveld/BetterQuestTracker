@@ -18,7 +18,7 @@ local DEFAULTS = {
     showRecipes = true,    -- list recipes tracked in the profession window
     autoAccept = false,    -- accept quests as soon as the quest giver offers them
     autoTurnIn = false,    -- complete finished quests at the quest giver (not when a reward must be picked or gold paid)
-    autoAcceptKey = "none", -- auto accept/turn-in need this key held: "none", "shift", "alt", "ctrl"
+    autoAcceptKey = "none", -- auto accept/turn-in need this key held: "shift", "alt", "ctrl"; with "none" Shift pauses them
     collapsed = false,
     visibility = "always", -- "always", or "mouseover": invisible until hovered
     hidden = false,        -- hidden with the keybind or /bqt toggle
@@ -1538,8 +1538,8 @@ local function RegisterSettings()
     Checkbox("showRecipes", "Show tracked recipes", "List recipes tracked in the profession window below your quests, with the reagents you carry.", RequestRender)
 
     category = Settings.RegisterVerticalLayoutSubcategory(main, "Automation")
-    Checkbox("autoAccept", "Auto-accept quests", "Accept a quest as soon as the quest giver offers it.", function() end)
-    Checkbox("autoTurnIn", "Auto turn-in quests", "Complete finished quests at the quest giver. Stops when you have to pick a reward or pay gold.", function() end)
+    Checkbox("autoAccept", "Auto-accept quests", "Accept a quest as soon as the quest giver offers it. Skips repeatable quests.", function() end)
+    Checkbox("autoTurnIn", "Auto turn-in quests", "Complete finished quests at the quest giver. Stops when you have to pick a reward or pay gold, and skips repeatable quests.", function() end)
     local keySetting = Proxy("autoAcceptKey", Settings.VarType.String, "Auto accept/turn-in key",
         function(value) db.autoAcceptKey = value end)
     Settings.CreateDropdown(category, keySetting, function()
@@ -1549,7 +1549,7 @@ local function RegisterSettings()
         container:Add("alt", "Alt")
         container:Add("ctrl", "Ctrl")
         return container:GetData()
-    end, "Only auto-accept and auto turn-in while this key is held when you talk to the quest giver.")
+    end, "Only auto-accept and auto turn-in while this key is held when you talk to the quest giver. With no key needed, hold Shift to pause both.")
 
     Settings.RegisterAddOnCategory(main)
     settingsCategory = main
@@ -1670,54 +1670,68 @@ end
 
 local AUTO_ACCEPT_KEY = { shift = IsShiftKeyDown, alt = IsAltKeyDown, ctrl = IsControlKeyDown }
 
-local function AutoKeyHeld()
+-- Whether auto accept and turn-in may touch this quest. Without a key set, holding
+-- Shift pauses them, to reach an NPC's other options. Repeatable quests are left to
+-- the player: they are offered again at once, and would use up every item they take.
+local function MayAutomate(questID)
     local held = AUTO_ACCEPT_KEY[db.autoAcceptKey]
-    return not held or held()
+    if held then
+        if not held() then return false end
+    elseif IsShiftKeyDown() then
+        return false
+    end
+    return not C_QuestLog.IsRepeatableQuest(questID)
 end
 
 function EVENTS.QUEST_DETAIL()
-    if db.autoAccept and AutoKeyHeld() then AcceptQuest() end
+    if db.autoAccept and MayAutomate(GetQuestID()) then AcceptQuest() end
 end
 
 -- Most quest givers open a list first. Pick a quest from it: a finished one to turn in,
 -- else a new one; the quest pages that follow are handled above and below.
 function EVENTS.GOSSIP_SHOW()
-    if not AutoKeyHeld() then return end
     if db.autoTurnIn then
         for _, quest in ipairs(C_GossipInfo.GetActiveQuests()) do
-            if quest.isComplete then return C_GossipInfo.SelectActiveQuest(quest.questID) end
+            if quest.isComplete and MayAutomate(quest.questID) then
+                return C_GossipInfo.SelectActiveQuest(quest.questID)
+            end
         end
     end
     if db.autoAccept then
-        local quest = C_GossipInfo.GetAvailableQuests()[1]
-        if quest then C_GossipInfo.SelectAvailableQuest(quest.questID) end
+        for _, quest in ipairs(C_GossipInfo.GetAvailableQuests()) do
+            if MayAutomate(quest.questID) then return C_GossipInfo.SelectAvailableQuest(quest.questID) end
+        end
     end
 end
 
 -- The same list on quest givers without gossip.
 function EVENTS.QUEST_GREETING()
-    if not AutoKeyHeld() then return end
     if db.autoTurnIn then
         for i = 1, GetNumActiveQuests() do
             local _, isComplete = GetActiveTitle(i)
             -- The language server's stub omits the index these greeting-list calls take.
             ---@diagnostic disable-next-line: redundant-parameter
-            if isComplete then return SelectActiveQuest(i) end
+            if isComplete and MayAutomate(GetActiveQuestID(i)) then return SelectActiveQuest(i) end
         end
     end
-    ---@diagnostic disable-next-line: redundant-parameter
-    if db.autoAccept and GetNumAvailableQuests() > 0 then SelectAvailableQuest(1) end
+    if db.autoAccept then
+        for i = 1, GetNumAvailableQuests() do
+            local questID = select(5, GetAvailableQuestInfo(i))
+            ---@diagnostic disable-next-line: redundant-parameter
+            if MayAutomate(questID) then return SelectAvailableQuest(i) end
+        end
+    end
 end
 
 -- The "progress" page: Continue only when everything is handed in.
 function EVENTS.QUEST_PROGRESS()
-    if db.autoTurnIn and IsQuestCompletable() and AutoKeyHeld() then CompleteQuest() end
+    if db.autoTurnIn and IsQuestCompletable() and MayAutomate(GetQuestID()) then CompleteQuest() end
 end
 
 -- The reward page: with a reward to choose, the choice stays with the player. So does
 -- paying gold: Blizzard's button asks to confirm that, which GetQuestReward skips.
 function EVENTS.QUEST_COMPLETE()
-    if not (db.autoTurnIn and AutoKeyHeld()) or GetQuestMoneyToGet() > 0 then return end
+    if not (db.autoTurnIn and MayAutomate(GetQuestID())) or GetQuestMoneyToGet() > 0 then return end
     local choices = GetNumQuestChoices()
     if choices <= 1 then GetQuestReward(choices) end
 end
