@@ -1,19 +1,19 @@
 # BetterQuestTracker
 
 A quest tracker for the World of Warcraft Forever beta, which runs the Retail
-addon API. It replaces Blizzard's objective tracker with one that shows the
-quests for the zone you are in, nearest first.
+addon API. It replaces Blizzard's objective tracker with one that sorts your
+quests nearest first and can show only those for the zone you are in.
 
 ## Install
 
-Put this folder in `_classic_beta_/Interface/AddOns/BetterQuestTracker` and
+Put this folder in `_forever_/Interface/AddOns/BetterQuestTracker` and
 restart the game. A `/reload` does not pick up changes to the `.toc` file.
 
 ## What it does
 
-- Shows quests for your current zone, grouped under the zone headers from your
-  quest log. Click the filter icon in the header to show all quests and back;
-  it turns grey while all quests show.
+- Shows your quests grouped under the zone headers from your quest log. Click
+  the filter icon in the header to show only quests for your current zone, and
+  again to show all. The icon is grey while all quests show, the default.
 - Sorts quests by distance, nearest first. The tracker checks every 2 seconds
   and only redraws when the order changes. Optionally, quests that are ready
   to turn in move to the bottom of their zone (off by default).
@@ -38,6 +38,8 @@ restart the game. A `/reload` does not pick up changes to the `.toc` file.
 - Shows a tooltip on hover with the quest text, objective progress, and the
   progress of party members.
 - Colours the quest level by difficulty, the same way the quest log does.
+- Optionally draws a background behind the list, in a colour and opacity you
+  pick.
 - Lists recipes you track in the profession window below your quests, with
   each reagent as "in bags/needed", green once you carry enough. Turn it off
   in the settings.
@@ -67,11 +69,11 @@ On a recipe, left-click opens it in the profession window, shift-click
 removes it from the tracker, and right-click shows the recipe options.
 
 In the header, from left to right: the padlock unlocks the tracker, the skull
-shows or hides high-level quests (only while that option is on), and the filter
-switches the zone filter. The padlock only shows while the mouse is over the
-header; the skull stays visible while it hides high-level quests and only
-shows on hover while they are showing. The button just outside the tracker's
-top-right corner collapses or expands it.
+shows or hides high-level quests (only while that option is on), the filter
+switches the zone filter, and the last button collapses or expands the tracker.
+The padlock only shows while the mouse is over the header; the skull stays
+visible while it hides high-level quests and only shows on hover while they are
+showing. Left-click the rest of the header to open the settings.
 
 With the tracker unlocked, the padlock stays lit, drag the tracker to move it,
 and use the mouse wheel to scale it. The current scale shows as a percentage,
@@ -85,10 +87,13 @@ than the maximum height.
 | Command           | Action                                       |
 | ----------------- | -------------------------------------------- |
 | `/bqt`            | Open the settings panel                      |
+| `/bqt toggle`     | Show or hide the tracker                     |
 | `/bqt move`       | Lock or unlock the tracker                   |
 | `/bqt scale <n>`  | Set the scale, 0.5 to 2.5                    |
 | `/bqt width <n>`  | Set the width, 150 to 600                    |
 | `/bqt height <n>` | Set the height before scrolling, 150 to 1200 |
+| `/bqt bg`         | Pick the background colour and opacity       |
+| `/bqt bg reset`   | Clear the background                         |
 | `/bqt zone`       | Toggle the zone filter                       |
 | `/bqt sort`       | Toggle sorting by distance                   |
 | `/bqt watch`      | Toggle following the quest log checkboxes    |

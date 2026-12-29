@@ -11,7 +11,7 @@
 ## Category-ruRU: Задания
 ## Category-zhCN: 任务
 ## Category-zhTW: 任務
-## Notes: Movable, scalable quest tracker that filters quests by your current zone.
+## Notes: Movable, scalable quest tracker that sorts quests by distance and can filter them by zone.
 ## Author: deface
 ## Version: @project-version@
 ## IconTexture: Interface\AddOns\BetterQuestTracker\icon
