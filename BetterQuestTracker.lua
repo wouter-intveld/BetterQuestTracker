@@ -23,6 +23,7 @@ local DEFAULTS = {
     visibility = "always", -- "always", or "mouseover": invisible until hovered
     hidden = false,        -- hidden with the keybind or /bqt toggle
     collapseInInstances = false, -- collapse on entering an instance, expand on leaving
+    instanceCollapsed = false, -- collapsed by that option; account-wide like collapsed, so any character undoes it
     bgR = 0, bgG = 0, bgB = 0, bgA = 0, -- background behind the text; invisible until picked
     collapsedZones = {},
 }
@@ -268,7 +269,7 @@ end
 
 SetupControl(collapseButton, function()
     db.collapsed = not db.collapsed
-    char.instanceCollapsed = nil -- the player's choice now, not ours to undo
+    db.instanceCollapsed = false -- the player's choice now, not ours to undo
     Render()
 end, function()
     GameTooltip:AddLine(db.collapsed and TEXT.expand or TEXT.collapse)
@@ -1403,9 +1404,9 @@ function UpdateInstanceCollapse()
     local inInstance = IsInInstance()
     if db.collapseInInstances and inInstance and not db.collapsed then
         db.collapsed = true
-        char.instanceCollapsed = true
-    elseif not inInstance and char.instanceCollapsed then
-        char.instanceCollapsed = nil
+        db.instanceCollapsed = true
+    elseif not inInstance and db.instanceCollapsed then
+        db.instanceCollapsed = false
         db.collapsed = false
     end
 end
