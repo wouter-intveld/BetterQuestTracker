@@ -567,8 +567,8 @@ local function GetLine(i)
         elseif IsShiftKeyDown() then
             -- Like Blizzard's tracker: while typing in chat, shift-click links the quest.
             local link = GetQuestLink(self.questID)
-            if link and ChatEdit_GetActiveWindow() then
-                ChatEdit_InsertLink(link)
+            if link and ChatFrameUtil.GetActiveWindow() then
+                ChatFrameUtil.InsertLink(link)
             else
                 StopTracking(self.questID)
             end
