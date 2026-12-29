@@ -17,7 +17,7 @@ local DEFAULTS = {
     quiet = false,         -- mute automatic chat messages
     showRecipes = true,    -- list recipes tracked in the profession window
     autoAccept = false,    -- accept quests as soon as the quest giver offers them
-    autoTurnIn = false,    -- complete finished quests at the quest giver (not when a reward must be picked)
+    autoTurnIn = false,    -- complete finished quests at the quest giver (not when a reward must be picked or gold paid)
     autoAcceptKey = "none", -- auto accept/turn-in need this key held: "none", "shift", "alt", "ctrl"
     collapsed = false,
     visibility = "always", -- "always", or "mouseover": invisible until hovered
@@ -1553,7 +1553,7 @@ local function RegisterSettings()
 
     category = Settings.RegisterVerticalLayoutSubcategory(main, "Automation")
     Checkbox("autoAccept", "Auto-accept quests", "Accept a quest as soon as the quest giver offers it.", function() end)
-    Checkbox("autoTurnIn", "Auto turn-in quests", "Complete finished quests at the quest giver. Stops when you have to pick a reward.", function() end)
+    Checkbox("autoTurnIn", "Auto turn-in quests", "Complete finished quests at the quest giver. Stops when you have to pick a reward or pay gold.", function() end)
     local keySetting = Proxy("autoAcceptKey", Settings.VarType.String, "Auto accept/turn-in key",
         function(value) db.autoAcceptKey = value end)
     Settings.CreateDropdown(category, keySetting, function()
@@ -1729,9 +1729,10 @@ function EVENTS.QUEST_PROGRESS()
     if db.autoTurnIn and IsQuestCompletable() and AutoKeyHeld() then CompleteQuest() end
 end
 
--- The reward page: with a reward to choose, the choice stays with the player.
+-- The reward page: with a reward to choose, the choice stays with the player. So does
+-- paying gold: Blizzard's button asks to confirm that, which GetQuestReward skips.
 function EVENTS.QUEST_COMPLETE()
-    if not (db.autoTurnIn and AutoKeyHeld()) then return end
+    if not (db.autoTurnIn and AutoKeyHeld()) or GetQuestMoneyToGet() > 0 then return end
     local choices = GetNumQuestChoices()
     if choices <= 1 then GetQuestReward(choices) end
 end
