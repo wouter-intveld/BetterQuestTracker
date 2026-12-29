@@ -19,10 +19,11 @@ restart the game. A `/reload` does not pick up changes to the `.toc` file.
   to turn in move to the bottom of their zone (off by default).
 - Follows the checkboxes in the quest log. Uncheck a quest there and it leaves
   the tracker.
-- Optionally unchecks newly accepted quests that are 3 or more levels above
-  you. This is off by default; turn it on in the settings, where the threshold
-  is configurable too. When you level up, or turn the option off, the
-  addon checks those quests again. While the option is on, the skull icon in
+- Optionally unchecks quests that are 3 or more levels above you: those in
+  your log when you turn it on or change the threshold, and new ones as you
+  accept them. This is off by default; turn it on in the settings, where the
+  threshold is configurable too. When you level up, or turn the option off,
+  the addon checks those quests again; other characters follow at login. While the option is on, the skull icon in
   the header shows or hides those quests in the tracker; it turns grey while
   they show.
 - Optionally shows the tracker only on mouseover. A keybind (in the settings

@@ -420,6 +420,14 @@ local function ShowQuestDetails(questID)
     detailsCloser:Show()
 end
 
+-- A quest the high-level option unchecked can still be listed (the skull toggle), so
+-- forget it as ours too. It is unchecked already, so no event would redraw the list.
+local function StopTracking(questID)
+    char.autoUntracked[questID] = nil
+    C_QuestLog.RemoveQuestWatch(questID)
+    Render()
+end
+
 local function ShareQuest(questID)
     C_QuestLog.SetSelectedQuest(questID)
     QuestLogPushQuest()
@@ -433,7 +441,7 @@ local function ShowQuestMenu(owner, questID)
         root:CreateButton(TEXT.openQuestLog, function() ShowQuestDetails(questID) end)
         local share = root:CreateButton(TEXT.share, function() ShareQuest(questID) end)
         share:SetEnabled(IsInGroup() and C_QuestLog.IsPushableQuest(questID))
-        root:CreateButton(TEXT.stopTracking, function() C_QuestLog.RemoveQuestWatch(questID) end)
+        root:CreateButton(TEXT.stopTracking, function() StopTracking(questID) end)
         root:CreateDivider()
         -- Blizzard's own quest log flow: localized popup, warns about quest items.
         root:CreateButton(COLOR.danger .. TEXT.abandon .. "|r", function() QuestMapQuestOptions_AbandonQuest(questID) end)
@@ -550,7 +558,7 @@ local function GetLine(i)
             if link and ChatEdit_GetActiveWindow() then
                 ChatEdit_InsertLink(link)
             else
-                C_QuestLog.RemoveQuestWatch(self.questID)
+                StopTracking(self.questID)
             end
         elseif IsControlKeyDown() then
             ShowQuestDetails(self.questID)
@@ -1310,9 +1318,11 @@ end
 -- High-level quests
 -- With skipHighLevel on, quests skipLevelDiff or more levels above the player
 -- are unchecked in the quest log and remembered in char.autoUntracked, so they
--- can be checked again on level-up or when the option goes off.
+-- can be checked again on level-up or when the option goes off. The option is
+-- account-wide, so it may have gone off on another character: login checks too.
 ---------------------------------------------------------------------------
 local function UntrackIfTooHigh(questID)
+    if not db.skipHighLevel then return end
     local logIndex = C_QuestLog.GetLogIndexForQuestID(questID)
     local info = logIndex and C_QuestLog.GetInfo(logIndex)
     if not info or not info.level then return end
@@ -1328,9 +1338,9 @@ local function RetrackAllowed(newLevel)
     for questID in pairs(char.autoUntracked) do
         local logIndex = C_QuestLog.GetLogIndexForQuestID(questID)
         local info = logIndex and C_QuestLog.GetInfo(logIndex)
-        if not info then
-            char.autoUntracked[questID] = nil
-        elseif not db.skipHighLevel or (info.level or 0) - playerLevel < db.skipLevelDiff then
+        -- With the watch list full the quest stays ours, for the next time this runs.
+        if info and (not db.skipHighLevel or (info.level or 0) - playerLevel < db.skipLevelDiff)
+            and C_QuestLog.GetNumQuestWatches() < Constants.QuestWatchConsts.MAX_QUEST_WATCHES then
             char.autoUntracked[questID] = nil
             C_QuestLog.AddQuestWatch(questID)
             Notify(("tracking [%d] %s again"):format(info.level or 0, info.title or "?"))
@@ -1339,7 +1349,6 @@ local function RetrackAllowed(newLevel)
 end
 
 local function UntrackHighLevelInLog()
-    if not db.skipHighLevel then return end
     for i = 1, C_QuestLog.GetNumQuestLogEntries() do
         local info = C_QuestLog.GetInfo(i)
         if info and not info.isHeader and info.questID and info.questID > 0 then
@@ -1722,10 +1731,8 @@ end
 function EVENTS.QUEST_ACCEPTED(event, arg1, arg2)
     -- Older clients pass (logIndex, questID), Retail passes (questID).
     local questID = arg2 or arg1
-    if db.skipHighLevel then
-        -- Blizzard auto-watches after this event, so untrack slightly later.
-        C_Timer.After(0.5, function() UntrackIfTooHigh(questID) end)
-    end
+    -- Blizzard auto-watches after this event, so untrack slightly later.
+    C_Timer.After(0.5, function() UntrackIfTooHigh(questID) end)
     RequestRender(event)
 end
 
@@ -1746,7 +1753,14 @@ function EVENTS.GET_ITEM_INFO_RECEIVED(event, itemID)
     if awaitedReagents[itemID] then RequestRender(event) end
 end
 
-EVENTS.QUEST_LOG_UPDATE = RequestRender
+local checkedAtLogin = false -- the quest log can still be empty in the first updates
+function EVENTS.QUEST_LOG_UPDATE(event)
+    if not checkedAtLogin and C_QuestLog.GetNumQuestLogEntries() > 0 then
+        checkedAtLogin = true
+        RetrackAllowed()
+    end
+    RequestRender(event)
+end
 EVENTS.SUPER_TRACKING_CHANGED = RequestRender
 EVENTS.TRACKED_RECIPE_UPDATE = RequestRender
 
