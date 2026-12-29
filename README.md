@@ -118,7 +118,9 @@ quests the addon unchecked and the quests you collapsed.
 
 Quest item buttons use secure action buttons. The game does not let addons
 move, show or hide those during combat, so the buttons keep their position
-until combat ends and then realign. They still work during combat.
+until combat ends and then realign. They still work during combat. Hide or
+collapse the tracker in combat and they turn invisible, but a click on that
+spot still uses the item until combat ends.
 
 ## Performance
 

@@ -826,6 +826,12 @@ end
 local itemButtons = {}
 local itemsDirty = false
 
+-- Log indexes shift as quests come and go, and in combat a button keeps its quest
+-- until the fight ends, so look the index up each time. Nil once the quest is gone.
+local function ItemLogIndex(b)
+    return C_QuestLog.GetLogIndexForQuestID(b.questID)
+end
+
 local function GetItemButton(i)
     local b = itemButtons[i]
     if b then return b end
@@ -843,8 +849,10 @@ local function GetItemButton(i)
     b.cooldown:SetAllPoints()
     b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
     b:SetScript("OnEnter", function(self)
+        local logIndex = ItemLogIndex(self)
+        if not logIndex then return end
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:SetQuestLogSpecialItem(self.logIndex) -- the quest log's own item tooltip
+        GameTooltip:SetQuestLogSpecialItem(logIndex) -- the quest log's own item tooltip
         GameTooltip:Show()
     end)
     b:SetScript("OnLeave", GameTooltip_Hide)
@@ -872,9 +880,10 @@ end
 
 local function UpdateItemRanges()
     for _, b in ipairs(itemButtons) do
-        if b:IsShown() and b.logIndex then
+        local logIndex = b:IsShown() and ItemLogIndex(b)
+        if logIndex then
             -- 0 = out of range, 1 = in range, nil = no range check for this item.
-            SetOutOfRange(b, IsQuestLogSpecialItemInRange(b.logIndex) == 0)
+            SetOutOfRange(b, IsQuestLogSpecialItemInRange(logIndex) == 0)
         end
     end
 end
@@ -893,14 +902,23 @@ end
 
 local function UpdateItemCooldowns()
     for _, b in ipairs(itemButtons) do
-        if b:IsShown() and b.logIndex then
-            local start, duration, enable = GetQuestLogSpecialItemCooldown(b.logIndex)
+        local logIndex = b:IsShown() and ItemLogIndex(b)
+        if logIndex then
+            local start, duration, enable = GetQuestLogSpecialItemCooldown(logIndex)
             if start then CooldownFrame_Set(b.cooldown, start, duration, enable) end
         end
     end
 end
 
+-- Fades the buttons with the tracker, and out with a hidden or collapsed one: alpha
+-- may change in combat, when the buttons themselves cannot be hidden yet.
+local function UpdateItemAlpha()
+    local alpha = (db.hidden or db.collapsed) and 0 or frame:GetAlpha()
+    for _, b in ipairs(itemButtons) do b:SetAlpha(alpha) end
+end
+
 function UpdateItemButtons()
+    UpdateItemAlpha()
     if InCombatLockdown() then
         itemsDirty = true
         return
@@ -922,7 +940,7 @@ function UpdateItemButtons()
                     b:SetAttribute("item", "item:" .. itemID)
                     b.icon:SetTexture(texture)
                 end
-                b.logIndex = line.logIndex
+                b.questID = line.questID
                 if b.charges ~= charges then
                     b.charges = charges
                     b.count:SetText((charges and charges > 1) and tostring(charges) or "")
@@ -1396,7 +1414,7 @@ local function UpdateFade()
     local alpha = (db.visibility ~= "mouseover" or not db.locked or MouseOverTracker()) and 1 or 0
     if frame:GetAlpha() == alpha then return end
     frame:SetAlpha(alpha)
-    for _, b in ipairs(itemButtons) do b:SetAlpha(alpha) end
+    UpdateItemAlpha()
 end
 
 function UpdateVisibility()
