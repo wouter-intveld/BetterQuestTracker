@@ -15,8 +15,6 @@
     "GameTooltip_Hide",
     "CooldownFrame_Set",
     "GetQuestDifficultyColor",
-    "QuestLogPopupDetailFrame",
-    "QuestMapFrame_UpdateQuestDetailsButtons",
     "UISpecialFrames",
     "ObjectiveTrackerFrame",
     "DurabilityFrame",

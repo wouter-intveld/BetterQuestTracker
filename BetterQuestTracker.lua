@@ -86,7 +86,7 @@ local TEXT = {
     ready = L("QUEST_WATCH_QUEST_READY", "Ready to turn in"),
     setWaypoint = L("SUPER_TRACK_QUEST", "Set waypoint"),
     removeWaypoint = L("STOP_SUPER_TRACK_QUEST", "Remove waypoint"),
-    openQuestLog = L("OBJECTIVES_SHOW_QUEST_MAP", "Open in quest log"),
+    showDetails = "Show quest details",
     stopTracking = L("OBJECTIVES_STOP_TRACKING", "Remove from tracker"),
     share = L("SHARE_QUEST", "Share with party"),
     abandon = L("ABANDON_QUEST_ABBREV", "Abandon quest"),
@@ -118,6 +118,11 @@ local TEXT = {
     noQuestsZone = "No quests for this zone",
     noQuests = "No quests",
     timeLeft = L("TIME_REMAINING", "Time Remaining:"),
+    description = L("QUEST_DESCRIPTION", "Description"),
+    rewards = L("QUEST_REWARDS", "Rewards"),
+    rewardChoices = L("REWARD_CHOICES", "You will be able to choose one of these rewards:"),
+    rewardItems = L("REWARD_ITEMS_ONLY", "You will receive:"),
+    experience = L("EXPERIENCE_COLON", "Experience:"),
     offered = L("QUEST_WATCH_POPUP_QUEST_DISCOVERED", "Quest Discovered!"),
     offeredClick = L("QUEST_WATCH_POPUP_CLICK_TO_VIEW", "Click to view quest"),
     completed = L("QUEST_WATCH_POPUP_QUEST_COMPLETE", "Quest Complete!"),
@@ -126,7 +131,7 @@ local TEXT = {
 -- Mouse hints name the same actions as the context menus, in the menus' words.
 TEXT.questLeft = ("Left-click: %s / %s"):format(TEXT.setWaypoint, TEXT.removeWaypoint)
 TEXT.questShift = ("Shift-click: %s (or link in chat)"):format(TEXT.stopTracking)
-TEXT.questCtrl = "Ctrl-click: " .. TEXT.openQuestLog
+TEXT.questCtrl = "Ctrl-click: " .. TEXT.showDetails
 TEXT.recipeLeft = "Left-click: " .. TEXT.openRecipe
 TEXT.recipeShift = "Shift-click: " .. TEXT.stopTracking
 TEXT.headerLeft = ("Quest left-click: %s / %s"):format(TEXT.setWaypoint, TEXT.removeWaypoint)
@@ -382,46 +387,134 @@ local function ToggleWaypoint(questID)
     C_SuperTrack.SetSuperTrackedQuestID(tracked and 0 or questID)
 end
 
--- Blizzard's quest details popup, shown without the UI panel manager. Both
--- QuestMapFrame_OpenToQuestDetails and the popup's own ShowQuest go through
--- ShowUIPanel, which from addon code taints the panel manager's slots: opening
--- the world map later, even with its keybind, then refreshes the map pins
--- tainted and trips ADDON_ACTION_BLOCKED in combat. So the popup is filled,
--- placed and shown here, where ShowUIPanel would put it, and closes through its
--- close button (HideUIPanel just hides a frame it doesn't hold) or Escape (the
--- proxy below). Its Show Map button would open the map with our questID, which
--- is tainted, so it stays hidden while we show the popup; L opens the map securely.
-local detailsCloser -- shown with our popup; UISpecialFrames hides it on Escape
+-- Our own quest details window. Blizzard's popup and quest log are off limits: the
+-- quest log reads the popup's questID on every update, and the panel manager its
+-- slots, before the world map refreshes its pins. Written from addon code, either
+-- one taints that refresh and trips ADDON_ACTION_BLOCKED in combat.
+local DETAILS_WIDTH = 290 -- of the text
+local details -- created on first use
 
-local function SetupDetailsPopup(popup)
-    detailsCloser = CreateFrame("Frame", "BetterQuestTrackerDetailsCloser", UIParent)
-    detailsCloser:Hide()
-    -- Hidden by Escape or along with the popup: either way the popup is closing.
-    detailsCloser:SetScript("OnHide", function()
-        popup.ShowMapButton:Show()
-        popup:Hide()
+local function AddDetailsRow(text, gap)
+    details.used = details.used + 1
+    local row = details.rows[details.used]
+    if not row then
+        row = CreateFrame("Frame", nil, details.body)
+        row:SetWidth(DETAILS_WIDTH)
+        row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        row.text:SetPoint("TOPLEFT")
+        row.text:SetWidth(DETAILS_WIDTH)
+        row.text:SetJustifyH("LEFT")
+        row:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            -- The language server's stub omits the questID.
+            local setItem = GameTooltip.SetQuestLogItem --[[@as fun(self: GameTooltip, rewardType: string, index: number, questID: number)]]
+            setItem(GameTooltip, self.rewardType, self.rewardIndex, details.questID)
+            GameTooltip:Show()
+        end)
+        row:SetScript("OnLeave", GameTooltip_Hide)
+        details.rows[details.used] = row
+    end
+    row:EnableMouse(false) -- only reward items have a tooltip, see AddDetailsItem
+    row.text:SetText(text)
+    local height = row.text:GetStringHeight()
+    row:SetHeight(height)
+    row:SetPoint("TOPLEFT", 0, -details.height)
+    row:Show()
+    details.height = details.height + height + gap
+    return row
+end
+
+local function AddDetailsHeading(text)
+    details.height = details.height + 10
+    AddDetailsRow(COLOR.quest .. text .. "|r", 4)
+end
+
+local function AddDetailsItem(rewardType, index, name, texture, count)
+    if not name or name == "" then
+        name, details.awaitsItem = "...", true
+    end
+    local row = AddDetailsRow(("|T%s:18|t %s%s"):format(texture or "Interface\\Icons\\INV_Misc_QuestionMark",
+        name, (count or 0) > 1 and " x" .. count or ""), 2)
+    row.rewardType, row.rewardIndex = rewardType, index
+    row:EnableMouse(true)
+end
+
+local function AddDetailsRewards(questID)
+    if not C_QuestLog.ShouldShowQuestRewards(questID) then return end
+    local choices, items = GetNumQuestLogChoices(questID), GetNumQuestLogRewards(questID)
+    local xp, money = GetQuestLogRewardXP(questID), GetQuestLogRewardMoney(questID)
+    if choices + items + xp + money == 0 then return end
+    AddDetailsHeading(TEXT.rewards)
+    if choices > 0 then AddDetailsRow(TEXT.rewardChoices, 4) end
+    for i = 1, choices do AddDetailsItem("choice", i, GetQuestLogChoiceInfo(i, questID)) end
+    if items > 0 then AddDetailsRow(TEXT.rewardItems, 4) end
+    for i = 1, items do AddDetailsItem("reward", i, GetQuestLogRewardInfo(i, questID)) end
+    if xp > 0 then AddDetailsRow(TEXT.experience .. " " .. xp, 2) end
+    if money > 0 then AddDetailsRow(GetMoneyString(money), 2) end
+end
+
+local function UpdateDetails()
+    local questID = details.questID
+    local logIndex = C_QuestLog.GetLogIndexForQuestID(questID)
+    if not logIndex then -- handed in or abandoned
+        details:Hide()
+        return
+    end
+    details.TitleText:SetText(C_QuestLog.GetTitleForQuestID(questID) or "?")
+    details.used, details.height, details.awaitsItem = 0, 0, false
+    local description, summary = GetQuestLogQuestText(logIndex)
+    if summary and summary ~= "" then AddDetailsRow(summary, 8) end
+    for _, obj in ipairs(C_QuestLog.GetQuestObjectives(questID) or {}) do
+        if obj.text and obj.text ~= "" then
+            AddDetailsRow(obj.finished and COLOR.done .. CHECK_ICON .. " " .. obj.text .. "|r" or "- " .. obj.text, 2)
+        end
+    end
+    if description and description ~= "" then
+        AddDetailsHeading(TEXT.description)
+        AddDetailsRow(description, 2)
+    end
+    AddDetailsRewards(questID)
+    for i = details.used + 1, #details.rows do details.rows[i]:Hide() end
+    details.body:SetHeight(math.max(1, details.height))
+end
+
+local function CreateDetails()
+    details = CreateFrame("Frame", "BetterQuestTrackerDetails", UIParent, "BasicFrameTemplate")
+    details:Hide()
+    details:SetSize(DETAILS_WIDTH + 48, 460)
+    details:SetPoint("TOPLEFT", 16, -116) -- where Blizzard's left-hand windows open
+    details:SetToplevel(true)
+    details:EnableMouse(true)
+    details.CloseButton:SetScript("OnClick", function() details:Hide() end) -- not through the panel manager
+    tinsert(UISpecialFrames, details:GetName()) -- closes on Escape
+    details.scroll = CreateFrame("ScrollFrame", nil, details, "ScrollFrameTemplate")
+    details.scroll:SetPoint("TOPLEFT", 14, -34)
+    details.scroll:SetPoint("BOTTOMRIGHT", -30, 12)
+    details.scroll.ScrollBar:SetHideIfUnscrollable(true)
+    details.body = CreateFrame("Frame", nil, details.scroll)
+    details.body:SetSize(DETAILS_WIDTH, 1)
+    details.scroll:SetScrollChild(details.body)
+    details.rows = {}
+    details:SetScript("OnShow", function(self)
+        self:RegisterEvent("QUEST_LOG_UPDATE")
+        self:RegisterEvent("GET_ITEM_INFO_RECEIVED")
     end)
-    tinsert(UISpecialFrames, detailsCloser:GetName())
-    popup:HookScript("OnHide", function() detailsCloser:Hide() end)
+    details:SetScript("OnHide", details.UnregisterAllEvents)
+    details:SetScript("OnEvent", function(self, event)
+        if event == "QUEST_LOG_UPDATE" or self.awaitsItem then UpdateDetails() end
+    end)
 end
 
 local function ShowQuestDetails(questID)
-    local popup = QuestLogPopupDetailFrame
-    if popup:IsShown() and popup.questID == questID then
-        popup:Hide()
+    if not details then CreateDetails() end
+    if details:IsShown() and details.questID == questID then
+        details:Hide()
         return
     end
-    if not detailsCloser then SetupDetailsPopup(popup) end
-    popup.questID = questID
-    C_QuestLog.SetSelectedQuest(questID)
-    QuestMapFrame_UpdateQuestDetailsButtons()
-    popup.ShowMapButton:Hide()
-    popup:Update(true)
-    popup:ClearAllPoints()
-    popup:SetPoint("TOPLEFT", UIParent, "TOPLEFT",
-        UIParent:GetAttribute("LEFT_OFFSET") or 16, UIParent:GetAttribute("TOP_OFFSET") or -116)
-    popup:Show()
-    detailsCloser:Show()
+    details.questID = questID
+    details.scroll:SetVerticalScroll(0)
+    details:Show()
+    UpdateDetails()
 end
 
 -- A quest the high-level option unchecked can still be listed (the skull toggle), so
@@ -442,7 +535,7 @@ local function ShowQuestMenu(owner, questID)
         root:CreateTitle(C_QuestLog.GetTitleForQuestID(questID) or "?")
         local tracked = C_SuperTrack.GetSuperTrackedQuestID() == questID
         root:CreateButton(tracked and TEXT.removeWaypoint or TEXT.setWaypoint, function() ToggleWaypoint(questID) end)
-        root:CreateButton(TEXT.openQuestLog, function() ShowQuestDetails(questID) end)
+        root:CreateButton(TEXT.showDetails, function() ShowQuestDetails(questID) end)
         local share = root:CreateButton(TEXT.share, function() ShareQuest(questID) end)
         share:SetEnabled(IsInGroup() and C_QuestLog.IsPushableQuest(questID))
         root:CreateButton(TEXT.stopTracking, function() StopTracking(questID) end)
