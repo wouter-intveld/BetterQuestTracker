@@ -35,8 +35,8 @@ restart the game. A `/reload` does not pick up changes to the `.toc` file.
   other options. Turn-in stops when you have to pick a reward or pay gold, and
   repeatable quests are left to you. Both are off by default.
 - Shows quests offered by an item or area, and quests you can hand in from
-  anywhere, at the top of the list. Click one to open it. A new one expands a
-  collapsed tracker, and is announced in chat while the tracker is hidden or
+  anywhere, at the top of the list. Click one to open it, or right-click to
+  dismiss it. A new one expands a collapsed tracker, and is announced in chat while the tracker is hidden or
   only shows on mouseover.
 - Shows the time remaining under timed quests, counting down every second.
   The timer stays visible when you collapse the quest's objectives.

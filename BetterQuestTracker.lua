@@ -114,6 +114,7 @@ local TEXT = {
     questRight = "Right-click: quest options",
     questMiddle = "Middle-click: collapse / expand objectives",
     recipeRight = "Right-click: recipe options",
+    popUpRight = "Right-click: dismiss",
     scrollMore = "scroll for more",
     overlay = "Scale %d%%\n|cffaaaaaaDrag: move   Wheel: scale\nRight-click: reset scale|r",
     noQuestsZone = "No quests for this zone",
@@ -593,11 +594,27 @@ end
 
 -- What a click on Blizzard's popup does, minus its tracker's own bookkeeping: calling
 -- that from here would taint it.
-local function OpenPopUp(questID, popUpType)
-    if popUpType == "OFFER" then ShowQuestOffer(questID) else ShowQuestComplete(questID) end
+local function OnPopUpClick(line, button)
+    local questID = line.questID
+    if button == "LeftButton" then
+        if line.popUpType == "OFFER" then ShowQuestOffer(questID) else ShowQuestComplete(questID) end
+    elseif button ~= "RightButton" then -- right-click only dismisses it
+        return
+    end
     -- The language server's stub omits the argument.
     local remove = RemoveAutoQuestPopUp --[[@as fun(questID: number)]]
     remove(questID)
+end
+
+local function ShowPopUpTooltip(line)
+    local offer = line.popUpType == "OFFER"
+    GameTooltip:SetOwner(line, "ANCHOR_NONE")
+    GameTooltip:SetPoint("TOPRIGHT", line, "TOPLEFT", -34, 0)
+    GameTooltip:AddLine(C_QuestLog.GetTitleForQuestID(line.questID) or (offer and TEXT.offered or TEXT.completed))
+    GameTooltip:AddLine(" ")
+    AddHint(offer and TEXT.offeredClick or TEXT.completedClick)
+    AddHint(TEXT.popUpRight)
+    GameTooltip:Show()
 end
 
 local lines = {}
@@ -608,8 +625,12 @@ local function ShowLineTooltip(line)
         ShowRecipeTooltip(line)
         return
     end
+    if line.popUpType then
+        ShowPopUpTooltip(line)
+        return
+    end
     local questID = line.questID
-    if not questID or line.popUpType then
+    if not questID then
         GameTooltip:Hide()
         return
     end
@@ -670,7 +691,7 @@ local function GetLine(i)
     end)
     line:SetScript("OnClick", function(self, button)
         if self.popUpType then
-            if button == "LeftButton" then OpenPopUp(self.questID, self.popUpType) end
+            OnPopUpClick(self, button)
             return
         end
         if button == "MiddleButton" then
