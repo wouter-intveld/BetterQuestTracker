@@ -26,6 +26,7 @@ local DEFAULTS = {
     instanceCollapsed = false, -- collapsed by that option; account-wide like collapsed, so any character undoes it
     bgR = 0, bgG = 0, bgB = 0, bgA = 0, -- background behind the text; invisible until picked
     collapsedZones = {},
+    detailsPoint = { 16, -116 }, -- quest details window, from the screen's top left; where Blizzard's windows open
 }
 
 -- Per character: these refer to one character's quest log.
@@ -478,13 +479,28 @@ local function UpdateDetails()
     details.body:SetHeight(math.max(1, details.height))
 end
 
+local function PlaceDetails()
+    details:ClearAllPoints()
+    details:SetPoint("TOPLEFT", UIParent, "TOPLEFT", db.detailsPoint[1], db.detailsPoint[2])
+end
+
 local function CreateDetails()
     details = CreateFrame("Frame", "BetterQuestTrackerDetails", UIParent, "BasicFrameTemplate")
     details:Hide()
     details:SetSize(DETAILS_WIDTH + 48, 460)
-    details:SetPoint("TOPLEFT", 16, -116) -- where Blizzard's left-hand windows open
+    PlaceDetails()
     details:SetToplevel(true)
     details:EnableMouse(true)
+    details:SetMovable(true)
+    details:SetClampedToScreen(true)
+    details:SetDontSavePosition(true)
+    details:RegisterForDrag("LeftButton")
+    details:SetScript("OnDragStart", details.StartMoving)
+    details:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        db.detailsPoint = { self:GetLeft(), self:GetTop() - UIParent:GetTop() }
+        PlaceDetails()
+    end)
     details.CloseButton:SetScript("OnClick", function() details:Hide() end) -- not through the panel manager
     tinsert(UISpecialFrames, details:GetName()) -- closes on Escape
     details.scroll = CreateFrame("ScrollFrame", nil, details, "ScrollFrameTemplate")
@@ -1777,6 +1793,8 @@ SlashCmdList.BETTERQUESTTRACKER = function(msg)
         db.scale = DEFAULTS.scale
         db.width = DEFAULTS.width
         db.maxHeight = DEFAULTS.maxHeight
+        db.detailsPoint = CopyTable(DEFAULTS.detailsPoint)
+        if details then PlaceDetails() end
         Print("position, scale, width and height reset")
     else
         Print("commands:")

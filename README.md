@@ -70,6 +70,8 @@ On a quest:
 | Right        | Quest options: waypoint, details, share, remove, abandon |
 | Middle       | Collapse or expand the quest's objectives                |
 
+Drag the quest details window to move it; it reopens where you left it.
+
 On a zone heading, middle-click collapses or expands the whole zone.
 
 On a recipe, left-click opens it in the profession window, shift-click
@@ -105,7 +107,7 @@ than the maximum height.
 | `/bqt sort`       | Toggle sorting by distance                   |
 | `/bqt watch`      | Toggle following the quest log checkboxes    |
 | `/bqt quiet`      | Mute the addon's automatic chat messages     |
-| `/bqt reset`      | Reset position, scale, width and height      |
+| `/bqt reset`      | Reset positions, scale, width and height     |
 | `/bqt perf`       | Print memory and CPU usage                   |
 | `/bqt layout`     | Print tracker and durability positions       |
 | `/bqt help`       | List the commands                            |
